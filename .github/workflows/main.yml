@@ -1,0 +1,31 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan proyek
+        run: |
+          if [ -f FotoKerja.zip ]; then
+            unzip -oq FotoKerja.zip -d _src
+            ROOT=_src/FotoKerja
+          else
+            ROOT=.
+          fi
+          echo "ROOT=$ROOT" >> $GITHUB_ENV
+          cp "$ROOT/web/index.html" "$ROOT/android/app/src/main/assets/index.html"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build APK
+        run: cd "$ROOT/android" && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FotoKerja-APK
+          path: ${{ env.ROOT }}/android/app/build/outputs/apk/debug/app-debug.apk
