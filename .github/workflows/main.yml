@@ -7,14 +7,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Siapkan proyek
         run: |
-          if [ -f FotoKerja.zip ]; then
-            unzip -oq FotoKerja.zip -d _src
-            ROOT=_src/FotoKerja
-          else
-            ROOT=.
+          ZIP=$(find . -name "*.zip" -not -path "./.git/*" | head -1)
+          if [ -n "$ZIP" ]; then unzip -oq "$ZIP" -d _src; fi
+          SET=$(find _src . -name settings.gradle -not -path "./.git/*" 2>/dev/null | head -1)
+          if [ -z "$SET" ]; then
+            echo "::error::Proyek Android tidak ditemukan. Upload FotoKerja.zip ke repo."
+            find . -maxdepth 4 -not -path "./.git*"; exit 1
           fi
-          echo "ROOT=$ROOT" >> $GITHUB_ENV
-          cp "$ROOT/web/index.html" "$ROOT/android/app/src/main/assets/index.html"
+          AND=$(dirname "$SET")
+          echo "Proyek Android: $AND"
+          WEB=$(find _src . -path "*web/index.html" 2>/dev/null | head -1)
+          mkdir -p "$AND/app/src/main/assets"
+          if [ -n "$WEB" ]; then cp "$WEB" "$AND/app/src/main/assets/index.html"; fi
+          echo "AND=$AND" >> $GITHUB_ENV
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,8 +29,8 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build APK
-        run: cd "$ROOT/android" && gradle assembleDebug --no-daemon
+        run: cd "$AND" && gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: FotoKerja-APK
-          path: ${{ env.ROOT }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.AND }}/app/build/outputs/apk/debug/app-debug.apk
