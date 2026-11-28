@@ -1,0 +1,45 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Siapkan proyek
+        run: |
+          set +o pipefail
+          echo "== Isi repo =="; find . -maxdepth 3 -not -path "./.git*" | head -80
+          ZIP=$(find . -iname "*.zip" -not -path "./.git/*" | head -1 || true)
+          if [ -n "$ZIP" ]; then echo "Zip: $ZIP"; unzip -oq "$ZIP" -d _src; fi
+          SET=$( (find _src -name settings.gradle 2>/dev/null; find . -name settings.gradle -not -path "./.git/*" -not -path "./_src/*") | head -1 || true)
+          if [ -z "$SET" ] || [ ! -f "$(dirname "$SET")/app/build.gradle" ]; then
+            echo "::error::Proyek Android tidak lengkap. Upload FotoKerja.zip (jangan diekstrak) ke repo."
+            exit 1
+          fi
+          AND=$(dirname "$SET")
+          echo "Proyek Android: $AND"
+          WEB=$( (find _src -path "*web/index.html" 2>/dev/null; find . -path "*web/index.html" -not -path "./_src/*") | head -1 || true)
+          mkdir -p "$AND/app/src/main/assets"
+          if [ -n "$WEB" ]; then cp "$WEB" "$AND/app/src/main/assets/index.html"; fi
+          echo "AND=$AND" >> $GITHUB_ENV
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Siapkan Android SDK (bawaan server)
+        run: |
+          set +o pipefail
+          SDKM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > "$AND/local.properties"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build APK
+        run: cd "$AND" && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FotoKerja-APK
+          path: ${{ env.AND }}/app/build/outputs/apk/debug/app-debug.apk
